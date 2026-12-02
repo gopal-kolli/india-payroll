@@ -311,6 +311,24 @@ def get_custom_fields():
 				"reqd": 0,
 			},
 		],
+		"Salary Component": [
+			{
+				"fieldname": "code_wage_treatment",
+				"label": "Code Wage Treatment",
+				"fieldtype": "Select",
+				"options": "\nWages\nExcluded item\nOutside wages",
+				"insert_after": "depends_on_payment_days",
+				"depends_on": "eval:doc.type=='Earning'",
+				"description": (
+					"How section 2(88) of the Code on Social Security treats this earning for PF and ESI. "
+					"Blank: HRA, employer PF/NPS and Additional Salary pay are excluded items "
+					"(counted toward the one-half limit) and everything else is wages. "
+					"Outside wages: performance-based "
+					"incentives, variable and one-time pay, which are neither wages nor counted toward the "
+					"limit (MoLE FAQ No. 3, 30.12.2025)."
+				),
+			},
+		],
 		"Salary Structure Assignment": [
 			{
 				"fieldname": "employment_state",

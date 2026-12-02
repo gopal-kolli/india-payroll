@@ -205,6 +205,7 @@ def _esi_wages_by_slip(slips) -> tuple[dict, set]:
 		return {}, set()
 
 	company_by_slip = {s.name: s.company for s in slips}
+	start_by_slip = {s.name: s.get("start_date") for s in slips}
 	hra_by_company = {company: get_hra_component(company) for company in set(company_by_slip.values())}
 	details = frappe.get_all(
 		"Salary Detail",
@@ -232,7 +233,11 @@ def _esi_wages_by_slip(slips) -> tuple[dict, set]:
 			covered.add(d.parent)
 
 	wages = {
-		slip: wages_from_split(*split_remuneration(earnings, hra_by_company.get(company_by_slip[slip])))
+		slip: wages_from_split(
+			*split_remuneration(
+				earnings, hra_by_company.get(company_by_slip[slip]), on_date=start_by_slip.get(slip)
+			)
+		)
 		for slip, earnings in earnings_by_slip.items()
 	}
 	return wages, covered
