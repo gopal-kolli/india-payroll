@@ -204,7 +204,9 @@ def get_data(filters):
 	if not slips:
 		return []
 
-	totals_by_slip = _aggregate_salary_detail({s.slip: s.company for s in slips})
+	totals_by_slip = _aggregate_salary_detail(
+		{s.slip: s.company for s in slips}, {s.slip: s.start_date for s in slips}
+	)
 
 	data = []
 	for s in slips:
@@ -251,7 +253,7 @@ def get_data(filters):
 	return data
 
 
-def _aggregate_salary_detail(company_by_slip: dict) -> dict:
+def _aggregate_salary_detail(company_by_slip: dict, start_by_slip: dict | None = None) -> dict:
 	"""One Salary Detail sweep across all slips in the report.
 
 	PF wage is section 2(88) wages, exactly as ``epf._compute_pf_wage`` computes
@@ -295,7 +297,9 @@ def _aggregate_salary_detail(company_by_slip: dict) -> dict:
 
 	for slip, earnings in earnings_by_slip.items():
 		hra_component = hra_by_company.get(company_by_slip.get(slip))
-		totals[slip]["pf_wage"] = wages_from_split(*split_remuneration(earnings, hra_component))
+		totals[slip]["pf_wage"] = wages_from_split(
+			*split_remuneration(earnings, hra_component, on_date=(start_by_slip or {}).get(slip))
+		)
 	return totals
 
 

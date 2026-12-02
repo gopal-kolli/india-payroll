@@ -12,7 +12,13 @@ from hrms.payroll.doctype.salary_structure.test_salary_structure import (
 )
 from hrms.tests.utils import HRMSTestSuite
 
-from india_payroll.india_payroll.code_wages import split_remuneration, wages_from_split
+from india_payroll.india_payroll.code_wages import (
+	TREATMENT_EXCLUDED,
+	TREATMENT_OUTSIDE,
+	TREATMENT_WAGES,
+	split_remuneration,
+	wages_from_split,
+)
 from india_payroll.india_payroll.epf import _compute_pf_wage
 from india_payroll.india_payroll.esi import (
 	EMPLOYER_ESI_COMPONENT,
@@ -474,6 +480,63 @@ class TestESI(HRMSTestSuite):
 		)
 		# remuneration 23,200; exclusions 13,200; one half 11,600 → 1,600 added back
 		self.assertEqual(_compute_pf_wage(slip), 11_600)
+
+	def test_outside_wages_pay_is_neither_wages_nor_counted_toward_one_half(self):
+		"""MoLE FAQ No. 3 (30.12.2025): variable and one-time pay "shall not be part of the wages".
+		A festival bonus tagged Outside wages leaves wages where they were without it (Dec 2026 on)."""
+		rows = [
+			self._row("Basic", 12_600),
+			self._row("House Rent Allowance", 10_080),
+			self._row("Special Allowance", 900),
+			self._row("Employer PF", 1_620),
+			self._row("Festival Bonus", 18_000, default_amount=0, additional_salary="HR-ADS-TEST"),
+		]
+		tag = {"Festival Bonus": TREATMENT_OUTSIDE}.get
+		total, excluded = split_remuneration(
+			rows, "House Rent Allowance", on_date="2026-12-01", treatment_of=tag
+		)
+		self.assertEqual((total, excluded), (25_200, 11_700))
+		self.assertEqual(wages_from_split(total, excluded), 13_500)
+
+	def test_outside_wages_not_applied_before_effective_month(self):
+		"""Slips before OUTSIDE_WAGES_FROM keep the levied treatment, so filed registers reproduce:
+		the bonus is an excluded item and the excess over one half is added back."""
+		rows = [
+			self._row("Basic", 12_600),
+			self._row("House Rent Allowance", 10_080),
+			self._row("Special Allowance", 900),
+			self._row("Employer PF", 2_654),
+			self._row("Festival Bonus", 18_000, default_amount=0, additional_salary="HR-ADS-TEST"),
+		]
+		tag = {"Festival Bonus": TREATMENT_OUTSIDE}.get
+		total, excluded = split_remuneration(
+			rows, "House Rent Allowance", on_date="2026-11-01", treatment_of=tag
+		)
+		self.assertEqual((total, excluded), (44_234, 30_734))
+		self.assertEqual(wages_from_split(total, excluded), 22_117)
+
+	def test_wages_and_excluded_item_tags_override_the_default(self):
+		"""Arrears of salary paid by Additional Salary are wages; a statutory bonus on the structure
+		is an excluded item counted toward one half."""
+		rows = [
+			self._row("Basic", 10_000),
+			self._row("Basic Arrears", 2_000, default_amount=0, additional_salary="HR-ADS-TEST"),
+			self._row("Statutory Bonus", 833),
+		]
+		tag = {"Basic Arrears": TREATMENT_WAGES, "Statutory Bonus": TREATMENT_EXCLUDED}.get
+		total, excluded = split_remuneration(rows, None, on_date="2026-12-01", treatment_of=tag)
+		self.assertEqual((total, excluded), (12_833, 833))
+		self.assertEqual(wages_from_split(total, excluded), 12_000)
+
+	def test_untagged_one_off_pay_keeps_the_cautious_default(self):
+		"""Without a tag an Additional Salary stays an excluded item, from December too."""
+		rows = [
+			self._row("Basic", 10_000),
+			self._row("Employer PF", 1_200),
+			self._row("Incentive", 12_000, default_amount=0, additional_salary="HR-ADS-TEST"),
+		]
+		total, excluded = split_remuneration(rows, None, on_date="2026-12-01", treatment_of={}.get)
+		self.assertEqual(wages_from_split(total, excluded), 11_600)
 
 	def test_contribution_periods(self):
 		for date, start in (
